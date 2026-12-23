@@ -82,8 +82,13 @@ class PreferencesVideoUITest: BasePreferenceUITest() {
 
     @Test
     fun checkShowSeekButtonSetting() {
-        val key = ENABLE_SEEK_BUTTONS
-        checkToggleWorks(key, settings, default = false)
+        // Seek buttons now live in the in-player control preferences.
+        intentsTestRule.runOnUiThread {
+            activity.supportFragmentManager.beginTransaction()
+                .replace(R.id.fragment_placeholder, PreferencesVideoControls())
+                .commitNow()
+        }
+        checkToggleWorks(ENABLE_SEEK_BUTTONS, settings)
     }
 
     @Test

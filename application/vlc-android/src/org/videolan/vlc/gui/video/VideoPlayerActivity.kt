@@ -1975,10 +1975,13 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
         overlayDelegate.togglePlaylist()
     }
 
-    fun jump (forward:Boolean, long: Boolean) {
-        val jumpDelay = if (long) Settings.videoLongJumpDelay else Settings.videoJumpDelay
-        val delay = if (forward) jumpDelay * 1000 else -(jumpDelay * 1000)
-        touchDelegate.seekDelta(if (LocaleUtil.isRtl()) -delay  else delay)
+    internal fun videoSeek(forwardButton: Boolean) = VideoSeek(
+        forwardButton, resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL,
+        Settings.videoJumpDelay, Settings.videoLongJumpDelay
+    )
+
+    fun jump(forward: Boolean, long: Boolean) {
+        touchDelegate.seekDelta(videoSeek(forward).deltaMillis(long))
     }
 
     override fun onClick(v: View) {
@@ -2564,7 +2567,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
             touchDelegate.touchControls = generateTouchFlags()
             overlayDelegate.updateScreenshotButton()
         }
-        ENABLE_SEEK_BUTTONS -> overlayDelegate.seekButtons = settings.getBoolean(ENABLE_SEEK_BUTTONS, false)
+        ENABLE_SEEK_BUTTONS -> overlayDelegate.seekButtons = settings.getBoolean(ENABLE_SEEK_BUTTONS, true)
         else -> {}
     }
 

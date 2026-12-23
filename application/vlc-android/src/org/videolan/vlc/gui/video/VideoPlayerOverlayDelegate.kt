@@ -31,6 +31,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -48,6 +49,8 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.children
 import androidx.databinding.DataBindingUtil
 import androidx.lifecycle.ViewModelProvider
@@ -564,7 +567,7 @@ class VideoPlayerOverlayDelegate (private val player: VideoPlayerActivity) {
 
             val vsc = player.findViewById<ViewStubCompat>(R.id.player_hud_stub)
             if (vsc != null) {
-                seekButtons = player.settings.getBoolean(ENABLE_SEEK_BUTTONS, false)
+                seekButtons = player.settings.getBoolean(ENABLE_SEEK_BUTTONS, true)
                 vsc.setVisible()
                 hudBinding = DataBindingUtil.bind(player.findViewById(R.id.progress_overlay)) ?: return
                 hudBinding.player = player
@@ -654,15 +657,13 @@ class VideoPlayerOverlayDelegate (private val player: VideoPlayerActivity) {
     fun updateSeekable(seekable: Boolean) {
         if (!::hudBinding.isInitialized) return
         hudBinding.playerOverlayRewind.isEnabled = seekable
-        hudBinding.playerOverlayRewind.setImageResource(if (seekable)
-            R.drawable.ic_player_rewind_10
-        else
-            R.drawable.ic_player_rewind_10_disabled)
         hudBinding.playerOverlayForward.isEnabled = seekable
-        hudBinding.playerOverlayForward.setImageResource(if (seekable)
-            R.drawable.ic_player_forward_10
-        else
-            R.drawable.ic_player_forward_10_disabled)
+        // Dim the live interval and arrow together. Disabled drawables have a fixed “10”.
+        val alpha = if (seekable) 1f else 0.45f
+        hudBinding.playerOverlayRewind.alpha = alpha
+        hudBinding.playerOverlayForward.alpha = alpha
+        hudBinding.playerOverlayRewindText.alpha = alpha
+        hudBinding.playerOverlayForwardText.alpha = alpha
         if (!player.isLocked)
             hudBinding.playerOverlaySeekbar.isEnabled = seekable
     }
@@ -743,6 +744,16 @@ class VideoPlayerOverlayDelegate (private val player: VideoPlayerActivity) {
     @SuppressLint("ClickableViewAccessibility")
     private fun initSeekButton() {
         if (!::hudBinding.isInitialized) return
+        // Keep the number inside its arrow as the control row shrinks or expands.
+        fun scaleLabel(button: ImageView, label: TextView) {
+            button.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                val width = right - left
+                if (width > 0 && width != oldRight - oldLeft)
+                    label.setTextSize(TypedValue.COMPLEX_UNIT_PX, width * 0.23f)
+            }
+        }
+        scaleLabel(hudBinding.playerOverlayRewind, hudBinding.playerOverlayRewindText)
+        scaleLabel(hudBinding.playerOverlayForward, hudBinding.playerOverlayForwardText)
         hudBinding.playerOverlayRewind.setOnClickListener(player)
         hudBinding.playerOverlayForward.setOnClickListener(player)
         hudBinding.playerOverlayRewind.setOnLongClickListener(player)
@@ -935,20 +946,32 @@ class VideoPlayerOverlayDelegate (private val player: VideoPlayerActivity) {
         if (player.isTalkbackIsEnabled()) playlistSearchText.editText?.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
     }
 
+    private fun bindSeekButton(button: ImageView, label: TextView, seek: VideoSeek, show: Boolean) {
+        val visibility = when {
+            !seekButtons -> View.GONE
+            show -> View.VISIBLE
+            else -> View.INVISIBLE
+        }
+        button.visibility = visibility
+        label.visibility = visibility
+        if (visibility != View.VISIBLE) return
+
+        label.text = seek.tapSeconds.toString()
+        // The layout already selects mirrored arrows via drawable-ldrtl.
+        val action = if (seek.forward) R.plurals.talkback_action_forward else R.plurals.talkback_action_rewind
+        button.contentDescription = player.resources.getQuantityString(action, seek.tapSeconds, seek.tapSeconds)
+        val holdLabel = player.resources.getQuantityString(action, seek.holdSeconds, seek.holdSeconds)
+        ViewCompat.replaceAccessibilityAction(button, AccessibilityActionCompat.ACTION_LONG_CLICK, holdLabel) { view, _ ->
+            view.isEnabled && view.performLongClick()
+        }
+    }
+
     fun showControls(show: Boolean) {
         if (show && player.isInPictureInPictureMode) return
         if (::hudBinding.isInitialized) {
             hudBinding.playerOverlayPlay.visibility = if (show) View.VISIBLE else View.INVISIBLE
-            if (seekButtons) {
-                hudBinding.playerOverlayRewind.visibility = if (show) View.VISIBLE else View.INVISIBLE
-                hudBinding.playerOverlayRewindText.text = "${Settings.videoJumpDelay}"
-                hudBinding.playerOverlayRewind.contentDescription = player.resources.getQuantityString(R.plurals.talkback_action_rewind, Settings.videoJumpDelay, Settings.videoJumpDelay)
-                hudBinding.playerOverlayRewindText.visibility = if (show) View.VISIBLE else View.INVISIBLE
-                hudBinding.playerOverlayForward.visibility = if (show) View.VISIBLE else View.INVISIBLE
-                hudBinding.playerOverlayForwardText.text = "${Settings.videoJumpDelay}"
-                hudBinding.playerOverlayForward.contentDescription = player.resources.getQuantityString(R.plurals.talkback_action_forward, Settings.videoJumpDelay, Settings.videoJumpDelay)
-                hudBinding.playerOverlayForwardText.visibility = if (show) View.VISIBLE else View.INVISIBLE
-            }
+            bindSeekButton(hudBinding.playerOverlayRewind, hudBinding.playerOverlayRewindText, player.videoSeek(false), show)
+            bindSeekButton(hudBinding.playerOverlayForward, hudBinding.playerOverlayForwardText, player.videoSeek(true), show)
             hudBinding.playerOverlayTracks.visibility = if (show) View.VISIBLE else View.INVISIBLE
             hudBinding.playerOverlayAdvFunction.visibility = if (show) View.VISIBLE else View.INVISIBLE
             hudBinding.playerResize.visibility = if (show) View.VISIBLE else View.INVISIBLE
