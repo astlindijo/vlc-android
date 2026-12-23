@@ -123,7 +123,7 @@
     <PreferenceCategory android:title="@string/player_controls"
             app:iconSpaceReserved="false">
         <CheckBoxPreference
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:key="enable_seek_buttons"
                 android:summary="@string/enable_seek_buttons_summary"
                 android:title="@string/enable_seek_buttons"
